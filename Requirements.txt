@@ -1,0 +1,16 @@
+I want to create a java swing utility with maven with below features
+- App should be able to trigger any api using rest assured library with all get post put delete options
+- can import a postman collection
+- LLM chat feature should be there where user can chat with llm and ask to trigger api's from the list of api's probably via tool chaining
+- user can run an api with parameter changes or changes in header or body via informing the same in LLM chat itself but it should be temporary run, not alter the original saved api
+example - run getCustomerDetails with customer number 1234, original api might be saved with some other customer number , if user says to llm via chat for running the api with some new customer number, LLM should be smart enough to pass that info in either
+header or params or body and trigger the api , that should be a temporary run , not replace the original saved api
+- Running all the saved api's in one go as well, like selecting them and run all
+- Also there can be scenarios where one api response output field might be getting used in another api as header or some other field within body
+Example - A jwt token api with response field "iam-jwt":"ykjlj" can be used in another api's body with field name as "jwtauth" or anything else and value should be passed as "ykjlj", so there should be a mechanism in each api to pick 
+dependent values from other api. Like a child parent relationship, so if a child api is dependent on parent api's response, and someone triggers child api, parent one should be automatically triggered
+- Reports of execution
+- Use flatlaf theme and utility should be really beautiful
+
+For testing purposes or mocking use api's from below url
+https://restful-api.dev/

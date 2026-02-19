@@ -2,6 +2,7 @@ package com.aiapi.engine.ui.panels;
 
 import com.aiapi.engine.service.LLMService;
 import com.aiapi.engine.service.StorageService;
+import com.aiapi.engine.service.TokenBudgetService;
 import com.aiapi.engine.ui.MainFrame;
 
 import javax.swing.*;
@@ -17,9 +18,10 @@ import java.util.List;
  */
 public class ChatPanel extends JPanel {
 
-    private final LLMService    llmService;
-    private final StorageService storageService;
-    private final MainFrame     mainFrame;
+    private final LLMService         llmService;
+    private final StorageService     storageService;
+    private final MainFrame          mainFrame;
+    private final TokenBudgetService tokenBudget;
 
     private JTextPane chatPane;
     private StyledDocument doc;
@@ -27,6 +29,7 @@ public class ChatPanel extends JPanel {
     private JButton sendBtn;
     private JButton clearBtn;
     private JLabel  statusLabel;
+    private JLabel  tokenLabel;
 
     /** Mutable conversation history sent to the Anthropic API */
     private final List<Map<String, Object>> history = new ArrayList<>();
@@ -37,10 +40,12 @@ public class ChatPanel extends JPanel {
     private Style toolStyle;
     private Style errorStyle;
 
-    public ChatPanel(LLMService llmService, StorageService storageService, MainFrame mainFrame) {
+    public ChatPanel(LLMService llmService, StorageService storageService,
+                     MainFrame mainFrame, TokenBudgetService tokenBudget) {
         this.llmService    = llmService;
         this.storageService = storageService;
         this.mainFrame     = mainFrame;
+        this.tokenBudget   = tokenBudget;
         initUI();
     }
 
@@ -56,7 +61,20 @@ public class ChatPanel extends JPanel {
         clearBtn.addActionListener(e -> clearChat());
         header.add(title, BorderLayout.CENTER);
         header.add(clearBtn, BorderLayout.EAST);
-        add(header, BorderLayout.NORTH);
+
+        // ── Token budget bar ──────────────────────────────────────────────────
+        JPanel tokenBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
+        tokenLabel = new JLabel(buildTokenText());
+        tokenLabel.setFont(tokenLabel.getFont().deriveFont(11f));
+        tokenBar.add(tokenLabel);
+
+        // Refresh token display every 2 seconds.
+        new javax.swing.Timer(2000, e -> refreshTokenBar()).start();
+
+        JPanel northPanel = new JPanel(new BorderLayout(0, 2));
+        northPanel.add(header,   BorderLayout.NORTH);
+        northPanel.add(tokenBar, BorderLayout.SOUTH);
+        add(northPanel, BorderLayout.NORTH);
 
         // ── Chat pane ─────────────────────────────────────────────────────────
         chatPane = new JTextPane();
@@ -193,6 +211,27 @@ public class ChatPanel extends JPanel {
 
     private void setStatus(String msg) {
         SwingUtilities.invokeLater(() -> statusLabel.setText(msg));
+    }
+
+    // ── Token bar helpers ─────────────────────────────────────────────────────
+
+    private void refreshTokenBar() {
+        tokenLabel.setText(buildTokenText());
+        int min = tokenBudget.getMinuteTokens();
+        if (min >= TokenBudgetService.MINUTE_LIMIT) {
+            tokenLabel.setForeground(new Color(239, 83, 80));  // red — limit reached
+        } else if (min >= TokenBudgetService.MINUTE_LIMIT * 0.8) {
+            tokenLabel.setForeground(new Color(255, 152, 0));  // orange — 80 % warning
+        } else {
+            tokenLabel.setForeground(UIManager.getColor("Label.disabledForeground"));
+        }
+    }
+
+    private String buildTokenText() {
+        return String.format(
+                "  Tokens — Minute: %,d / %,d  |  Today: %,d / %,d",
+                tokenBudget.getMinuteTokens(), TokenBudgetService.MINUTE_LIMIT,
+                tokenBudget.getDayTokens(),    TokenBudgetService.DAY_LIMIT);
     }
 
     // ── Styles ────────────────────────────────────────────────────────────────

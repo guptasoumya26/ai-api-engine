@@ -36,7 +36,8 @@ com.aiapi.engine
 │   ├── ApiExecutorService.java
 │   ├── LLMService.java
 │   ├── PostmanImportService.java
-│   └── ReportService.java
+│   ├── ReportService.java
+│   └── TokenBudgetService.java
 │
 └── ui/         (everything the user sees and clicks)
     ├── MainFrame.java
@@ -401,6 +402,40 @@ Postman collections can have folders inside folders. `processItems()` calls itse
 | `getReports()` | Delegates to `storageService.loadReports()`. |
 
 **Connects to:** `StorageService` (delegates to it), `ApiExecutorService` (calls `saveReport`), `LLMService` (calls `saveReport`), `ReportPanel` (calls `getReports`)
+
+---
+
+## `TokenBudgetService.java`
+
+**What it is:** A **rate-limit tracker** that enforces OpenAI token quotas before each LLM call.
+
+**Why it exists:** OpenAI accounts have hard limits — 20,000 tokens per minute and 400,000 tokens per day. Without this guard, requests that exceed the minute window return a `429 Too Many Requests` error. This service tracks usage in two rolling windows and automatically pauses the chat request for the remaining seconds in the current minute, then resumes — so the user never has to manually wait or retry.
+
+**Key fields:**
+
+| Field | Type | What it holds |
+|---|---|---|
+| `minuteTokens` | `int` | Tokens consumed in the current 60-second window |
+| `dayTokens` | `int` | Tokens consumed since midnight today |
+| `minuteWindowStart` | `Instant` | When the current 60-second window began |
+| `dayDate` | `LocalDate` | The calendar date of the current day window |
+| `MINUTE_LIMIT` | `int` (constant) | 20,000 |
+| `DAY_LIMIT` | `int` (constant) | 400,000 |
+
+**Key methods:**
+
+| Method | What it does |
+|---|---|
+| `checkAndWait(Consumer<String>)` | Resets stale windows; if the minute limit is reached, sleeps 1 second at a time until the window expires, calling the callback with a live countdown message each second (e.g. "Rate limit reached — waiting 42s…") |
+| `recordUsage(int tokens)` | Adds the given token count to both the minute and day counters (called after each successful HTTP response) |
+| `getMinuteTokens()` | Returns tokens used so far this minute (also triggers a stale-window reset) |
+| `getDayTokens()` | Returns tokens used so far today |
+| `getMinuteLimit()` / `getDayLimit()` | Return the hard-coded limits for display in the UI |
+
+**How it connects:**
+- Created **once** in `MainFrame` and injected into both `LLMService` and `ChatPanel`.
+- `LLMService` calls `checkAndWait()` immediately before each `httpPost()` call, and calls `recordUsage()` with `usage.total_tokens` from the OpenAI JSON response afterwards.
+- `ChatPanel` reads `getMinuteTokens()` and `getDayTokens()` every 2 seconds via a Swing Timer to update the token usage bar shown above the chat area.
 
 ---
 

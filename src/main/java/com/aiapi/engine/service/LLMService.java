@@ -26,13 +26,16 @@ public class LLMService {
     private final StorageService      storageService;
     private final ApiExecutorService  executorService;
     private final ReportService       reportService;
+    private final TokenBudgetService  tokenBudget;
     private final HttpClient          httpClient;
     private final Gson                gson;
 
-    public LLMService(StorageService storageService, ApiExecutorService executorService, ReportService reportService) {
+    public LLMService(StorageService storageService, ApiExecutorService executorService,
+                      ReportService reportService, TokenBudgetService tokenBudget) {
         this.storageService  = storageService;
         this.executorService = executorService;
         this.reportService   = reportService;
+        this.tokenBudget     = tokenBudget;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(30))
                 .build();
@@ -85,8 +88,19 @@ public class LLMService {
         body.add("tools", TOOLS_JSON);
         body.addProperty("tool_choice", "auto");
 
+        // Enforce token rate limits; blocks with countdown if minute window is full.
+        tokenBudget.checkAndWait(onToolUse);
+
         String raw = httpPost(body.toString(), apiKey);
         JsonObject response = JsonParser.parseString(raw).getAsJsonObject();
+
+        // Record token usage from the response (if present).
+        if (response.has("usage") && !response.get("usage").isJsonNull()) {
+            JsonObject usage = response.getAsJsonObject("usage");
+            if (usage.has("total_tokens")) {
+                tokenBudget.recordUsage(usage.get("total_tokens").getAsInt());
+            }
+        }
 
         if (response.has("error")) {
             JsonObject err = response.getAsJsonObject("error");

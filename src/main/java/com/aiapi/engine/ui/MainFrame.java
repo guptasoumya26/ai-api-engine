@@ -18,6 +18,7 @@ public class MainFrame extends JFrame {
     private final ReportService       reportService;
     private final ApiExecutorService  executorService;
     private final PostmanImportService importService;
+    private final TokenBudgetService  tokenBudgetService;
     private final LLMService          llmService;
 
     // Panels
@@ -30,11 +31,12 @@ public class MainFrame extends JFrame {
     private JTabbedPane mainTabs;
 
     public MainFrame() {
-        storageService  = new StorageService();
-        reportService   = new ReportService(storageService);
-        executorService = new ApiExecutorService(storageService, reportService);
-        importService   = new PostmanImportService(storageService);
-        llmService      = new LLMService(storageService, executorService, reportService);
+        storageService     = new StorageService();
+        reportService      = new ReportService(storageService);
+        executorService    = new ApiExecutorService(storageService, reportService);
+        importService      = new PostmanImportService(storageService);
+        tokenBudgetService = new TokenBudgetService();
+        llmService         = new LLMService(storageService, executorService, reportService, tokenBudgetService);
 
         initUI();
     }
@@ -64,7 +66,7 @@ public class MainFrame extends JFrame {
         mainTabs.addTab("  API Studio  ", studioSplit);
 
         // Tab 1 — AI Chat
-        chatPanel = new ChatPanel(llmService, storageService, this);
+        chatPanel = new ChatPanel(llmService, storageService, this, tokenBudgetService);
         mainTabs.addTab("  AI Chat  ", chatPanel);
 
         // Tab 2 — Reports
